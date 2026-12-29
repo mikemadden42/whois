@@ -1,0 +1,91 @@
+name: CI
+
+# Run once per change: pushes to main, plus pull requests. A bare `push`
+# trigger would also run every PR branch push a second time, doubling the
+# macOS jobs that count against the account's small hosted-macOS
+# concurrency limit (https://gh.io/job-concurrency-limits).
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same PR or branch cancels the run it supersedes,
+# freeing its macOS runners.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check formatting and lints
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          cargo +stable fmt --check
+          cargo +stable clippy --locked --all-targets -- -D warnings
+
+  native:
+    name: Test ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
+          - runner: macos-15
+            target: aarch64-apple-darwin
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      # Tests talk only to fake servers on localhost, never to real whois
+      # servers, so they are safe to run on shared runners.
+      - name: Run tests
+        run: |
+          rustup toolchain install stable --profile minimal
+          cargo +stable test --locked --target ${{ matrix.target }}
+
+  linux32:
+    name: Test ${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: i686-unknown-linux-gnu
+            arch: i386
+            compiler: gcc-multilib
+          - target: armv7-unknown-linux-gnueabihf
+            arch: armhf
+            compiler: gcc-arm-linux-gnueabihf
+    steps:
+      - uses: actions/checkout@v7
+      # Integration tests launch whois directly, so child processes need
+      # ARM emulation too.
+      - uses: docker/setup-qemu-action@v3
+        if: matrix.arch == 'armhf'
+        with:
+          platforms: arm
+      - name: Install 32-bit libraries and run tests
+        run: |
+          docker run --rm -i -v "$GITHUB_WORKSPACE:/src" -w /src \
+            -e TARGET=${{ matrix.target }} -e ARCH=${{ matrix.arch }} \
+            -e COMPILER=${{ matrix.compiler }} \
+            -e CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER=arm-linux-gnueabihf-gcc \
+            rust:1-bookworm bash -eu <<'SCRIPT'
+          dpkg --add-architecture "$ARCH"
+          apt-get update
+          apt-get install -y --no-install-recommends "$COMPILER" "libc6-dev:$ARCH"
+          rustup target add "$TARGET"
+          cargo test --locked --target "$TARGET"
+          SCRIPT

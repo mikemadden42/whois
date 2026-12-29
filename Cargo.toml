@@ -1,0 +1,15 @@
+[package]
+name = "whois"
+version = "0.1.0"
+edition = "2024"
+description = "Internet domain name and network number directory service (Rust port of the FreeBSD/macOS whois)"
+license = "MIT AND BSD-3-Clause"
+readme = "README.md"
+
+[dependencies]
+libc = "0.2"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
