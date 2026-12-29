@@ -24,7 +24,7 @@ jobs:
     name: Lint
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check formatting and lints
         run: |
           rustup toolchain install stable --profile minimal --component rustfmt,clippy
@@ -47,7 +47,7 @@ jobs:
             target: aarch64-unknown-linux-gnu
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Tests talk only to fake servers on localhost, never to real whois
       # servers, so they are safe to run on shared runners.
       - name: Run tests
@@ -69,7 +69,7 @@ jobs:
             arch: armhf
             compiler: gcc-arm-linux-gnueabihf
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Integration tests launch whois directly, so child processes need
       # ARM emulation too.
       - uses: docker/setup-qemu-action@v3
